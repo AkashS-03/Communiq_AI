@@ -1,0 +1,12 @@
+fastapi>=0.115,<1
+uvicorn[standard]
+pydantic[email]>=2
+pydantic-settings
+sqlalchemy>=2,<3
+psycopg[binary]
+alembic
+pyjwt>=2.8
+pwdlib[argon2]
+python-multipart
+httpx
+pytest
