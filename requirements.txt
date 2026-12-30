@@ -8,5 +8,11 @@ alembic
 pyjwt>=2.8
 pwdlib[argon2]
 python-multipart
+requests>=2.31.0
 httpx
 pytest
+
+# Optional production/Docker ML dependencies for ai_engine
+# (pin Docker to python:3.11-slim or python:3.12-slim with ffmpeg & libsndfile1):
+# faster-whisper>=1.1.0
+# language-tool-python>=2.8.0

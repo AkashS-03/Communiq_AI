@@ -154,13 +154,19 @@ export function DashboardPage() {
               </div>
               <div className="mt-3">
                 <p className="text-3xl font-extrabold text-slate-900 tabular-nums">
-                  {data.averageScore}
-                  <span className="text-base font-medium text-slate-400">/100</span>
+                  {data.averageScore !== null ? data.averageScore : '—'}
+                  {data.averageScore !== null && (
+                    <span className="text-base font-medium text-slate-400">/100</span>
+                  )}
                 </p>
-                <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
-                  <TrendingUp className="h-3.5 w-3.5" />
-                  {formatSignedDelta(data.scoreDeltaPercent, '%')} vs last month
-                </p>
+                {data.scoreDeltaPercent !== null ? (
+                  <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+                    <TrendingUp className="h-3.5 w-3.5" />
+                    {formatSignedDelta(data.scoreDeltaPercent, '%')} vs last month
+                  </p>
+                ) : (
+                  <p className="mt-1 text-xs text-slate-500">Not enough history for trend</p>
+                )}
               </div>
             </Card>
 
@@ -175,8 +181,10 @@ export function DashboardPage() {
               </div>
               <div className="mt-3">
                 <p className="text-3xl font-extrabold text-slate-900 tabular-nums">
-                  {data.grammarScore}
-                  <span className="text-base font-medium text-slate-400">/100</span>
+                  {data.grammarScore !== null ? data.grammarScore : '—'}
+                  {data.grammarScore !== null && (
+                    <span className="text-base font-medium text-slate-400">/100</span>
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Accuracy & tense control</p>
               </div>
@@ -193,8 +201,10 @@ export function DashboardPage() {
               </div>
               <div className="mt-3">
                 <p className="text-3xl font-extrabold text-slate-900 tabular-nums">
-                  {data.vocabularyScore}
-                  <span className="text-base font-medium text-slate-400">/100</span>
+                  {data.vocabularyScore !== null ? data.vocabularyScore : '—'}
+                  {data.vocabularyScore !== null && (
+                    <span className="text-base font-medium text-slate-400">/100</span>
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Precision & word range</p>
               </div>
@@ -211,8 +221,10 @@ export function DashboardPage() {
               </div>
               <div className="mt-3">
                 <p className="text-3xl font-extrabold text-slate-900 tabular-nums">
-                  {data.fluencyScore}
-                  <span className="text-base font-medium text-slate-400">/100</span>
+                  {data.fluencyScore !== null ? data.fluencyScore : '—'}
+                  {data.fluencyScore !== null && (
+                    <span className="text-base font-medium text-slate-400">/100</span>
+                  )}
                 </p>
                 <p className="mt-1 text-xs text-slate-500">Pacing & smooth flow</p>
               </div>
@@ -250,8 +262,6 @@ export function DashboardPage() {
                   grammar={data.grammarScore}
                   vocabulary={data.vocabularyScore}
                   fluency={data.fluencyScore}
-                  clarity={Math.min(100, data.averageScore + 1)}
-                  structure={Math.max(50, data.averageScore - 1)}
                   height={230}
                 />
               </div>
@@ -328,7 +338,8 @@ export function DashboardPage() {
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {data.recentSessions.map((session) => {
-                      const scoreColor = getScoreColorClasses(session.scores.overall);
+                      const overall = session.scores.overall;
+                      const scoreColor = getScoreColorClasses(overall ?? 0);
                       return (
                         <tr
                           key={session.id}
@@ -354,11 +365,15 @@ export function DashboardPage() {
                             </span>
                           </td>
                           <td className="px-4 py-4">
-                            <span
-                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums ${scoreColor.bg} ${scoreColor.text} ${scoreColor.border}`}
-                            >
-                              {session.scores.overall}/100
-                            </span>
+                            {overall !== null ? (
+                              <span
+                                className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-bold tabular-nums ${scoreColor.bg} ${scoreColor.text} ${scoreColor.border}`}
+                              >
+                                {overall}/100
+                              </span>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
                           </td>
                           <td className="px-4 py-4 text-xs text-slate-500">
                             {formatRelativeTime(session.createdAt)}

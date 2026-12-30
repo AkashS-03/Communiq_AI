@@ -83,7 +83,10 @@ export function FeedbackPage() {
                   aria-label="Choose practice session report"
                   options={sessions.map((s) => ({
                     value: s.id,
-                    label: `${s.title} (${s.scores.overall})`,
+                    label:
+                      s.scores.overall !== null
+                        ? `${s.title} (${s.scores.overall})`
+                        : s.title,
                   }))}
                   value={report?.sessionId || sessionId || sessions[0].id}
                   onChange={(e) => handleSelectSession(e.target.value)}
@@ -149,7 +152,7 @@ export function FeedbackPage() {
           <Card>
             <div className="flex flex-col gap-6 md:flex-row md:items-center">
               <div className="flex justify-center md:pr-4">
-                <ScoreRing score={report.scores.overall} size={148} label="Overall" />
+                <ScoreRing score={report.scores.overall ?? 0} size={148} label={report.scores.overall !== null ? 'Overall' : 'No score'} />
               </div>
 
               <div className="min-w-0 flex-1 space-y-4">
@@ -178,13 +181,19 @@ export function FeedbackPage() {
                 </div>
 
                 <div className="grid gap-4 pt-2 sm:grid-cols-2 lg:grid-cols-3">
-                  <ProgressBar label="Grammar" value={report.scores.grammar} />
-                  <ProgressBar label="Vocabulary" value={report.scores.vocabulary} />
-                  <ProgressBar label="Fluency" value={report.scores.fluency} />
-                  {report.scores.clarity !== undefined && (
+                  {report.scores.grammar !== null && (
+                    <ProgressBar label="Grammar" value={report.scores.grammar} />
+                  )}
+                  {report.scores.vocabulary !== null && (
+                    <ProgressBar label="Vocabulary" value={report.scores.vocabulary} />
+                  )}
+                  {report.scores.fluency !== null && (
+                    <ProgressBar label="Fluency" value={report.scores.fluency} />
+                  )}
+                  {report.scores.clarity !== undefined && report.scores.clarity !== null && (
                     <ProgressBar label="Clarity" value={report.scores.clarity} />
                   )}
-                  {report.scores.structure !== undefined && (
+                  {report.scores.structure !== undefined && report.scores.structure !== null && (
                     <ProgressBar label="Structure" value={report.scores.structure} />
                   )}
                 </div>

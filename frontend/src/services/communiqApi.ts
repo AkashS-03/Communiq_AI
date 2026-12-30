@@ -17,6 +17,7 @@ import type {
   RegisterPayload,
   SpeakingTurn,
   UpdateProfilePayload,
+  UserPreferences,
   UserProfile,
 } from '@/types';
 import { resolveEndpoint } from './apiContract';
@@ -26,16 +27,56 @@ import { mockAdapter } from './mockAdapter';
 /**
  * Unified API facade for CommuniqAI.
  *
- * - When `VITE_USE_MOCK_API=true`, routes requests to `mockAdapter` so the
- *   frontend can be tested independently with realistic fixtures.
- * - When `VITE_USE_MOCK_API=false`, executes HTTP requests via `httpClient`
- *   using the base URL from `VITE_API_BASE_URL` and paths configured in
- *   `src/services/apiContract.ts`.
- *
- * NOTE: Zero AI analysis happens in this module or anywhere in the frontend.
+ * - When `VITE_USE_MOCK_API=true`, routes requests to `mockAdapter` for
+ *   independent frontend testing with static fixtures.
+ * - When `VITE_USE_MOCK_API=false`, executes HTTP requests against the FastAPI
+ *   backend configured via `VITE_API_BASE_URL` (e.g. `http://localhost:8000/api`)
+ *   using paths from `src/services/apiContract.ts`. Never uses mock data.
  */
 
 export const isMockApiEnabled = USE_MOCK_API;
+
+interface BackendTokenResponse {
+  access_token: string;
+  token_type: string;
+}
+
+interface BackendUserOut {
+  id: string;
+  email: string;
+  name: string;
+  created_at: string;
+}
+
+const DEFAULT_PREFERENCES: UserPreferences = {
+  emailNotifications: false,
+  weeklySummary: false,
+  autoPlayCoachReplies: false,
+  showLiveTranscript: true,
+  highContrastFocus: false,
+  preferredAudioDeviceId: 'default',
+};
+
+/**
+ * Maps backend `UserOut` into the frontend `UserProfile` view model.
+ * Extended profile fields (targetRole, proficiencyLevel, bio, preferences) are
+ * not yet columns on the backend `users` table (see docs/integration_gaps.md).
+ */
+function mapUserOutToProfile(user: BackendUserOut): UserProfile {
+  return {
+    id: user.id,
+    fullName: user.name,
+    email: user.email,
+    targetRole: '',
+    proficiencyLevel: 'Intermediate',
+    weeklyGoalSessions: 5,
+    bio: '',
+    createdAt: user.created_at,
+    streakDays: 0,
+    totalMinutesPracticed: 0,
+    preferences: { ...DEFAULT_PREFERENCES },
+  };
+}
 
 async function liveRequest<T>(
   key: Parameters<typeof resolveEndpoint>[0],
@@ -60,7 +101,7 @@ async function liveRequest<T>(
 
 function buildAudioFormData(
   audio: AudioUploadPayload,
-  fields: Record<string, string>,
+  fields: Record<string, string> = {},
 ): FormData {
   const formData = new FormData();
   formData.append('audio', audio.audioBlob, audio.filename);
@@ -76,12 +117,30 @@ export const communiqApi = {
   // ---- Auth ----
   async login(payload: LoginPayload): Promise<AuthSession> {
     if (USE_MOCK_API) return mockAdapter.login(payload);
-    return liveRequest<AuthSession>('authLogin', { data: payload });
+    const tokenRes = await liveRequest<BackendTokenResponse>('authLogin', {
+      data: { email: payload.email, password: payload.password },
+    });
+    const accessToken = tokenRes.access_token;
+    const me = await liveRequest<BackendUserOut>('authCurrentUser', {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    return { token: accessToken, user: mapUserOutToProfile(me) };
   },
 
   async register(payload: RegisterPayload): Promise<AuthSession> {
     if (USE_MOCK_API) return mockAdapter.register(payload);
-    return liveRequest<AuthSession>('authRegister', { data: payload });
+    await liveRequest<BackendUserOut>('authRegister', {
+      data: {
+        email: payload.email,
+        name: payload.fullName,
+        password: payload.password,
+      },
+    });
+    return this.login({
+      email: payload.email,
+      password: payload.password,
+      rememberMe: true,
+    });
   },
 
   async logout(): Promise<void> {
@@ -91,13 +150,17 @@ export const communiqApi = {
 
   async getCurrentUser(): Promise<UserProfile> {
     if (USE_MOCK_API) return mockAdapter.getCurrentUser();
-    return liveRequest<UserProfile>('authCurrentUser');
+    const me = await liveRequest<BackendUserOut>('authCurrentUser');
+    return mapUserOutToProfile(me);
   },
 
   // ---- Profile ----
   async updateProfile(payload: UpdateProfilePayload): Promise<UserProfile> {
     if (USE_MOCK_API) return mockAdapter.updateProfile(payload);
-    return liveRequest<UserProfile>('updateProfile', { data: payload });
+    const updated = await liveRequest<BackendUserOut>('updateProfile', {
+      data: { name: payload.fullName ?? '' },
+    });
+    return mapUserOutToProfile(updated);
   },
 
   async changePassword(payload: ChangePasswordPayload): Promise<{ success: boolean }> {
@@ -139,10 +202,11 @@ export const communiqApi = {
     audio: AudioUploadPayload,
   ): Promise<{ userTurn: SpeakingTurn; assistantTurn: SpeakingTurn }> {
     if (USE_MOCK_API) return mockAdapter.submitConversationAudioTurn(sessionId, audio);
-    const formData = buildAudioFormData(audio, { sessionId });
+    const formData = buildAudioFormData(audio);
     return liveRequest<{ userTurn: SpeakingTurn; assistantTurn: SpeakingTurn }>(
       'submitConversationAudioTurn',
       {
+        params: { sessionId },
         data: formData,
         headers: { 'Content-Type': 'multipart/form-data' },
       },
@@ -156,14 +220,18 @@ export const communiqApi = {
     if (USE_MOCK_API) return mockAdapter.submitConversationTextTurn(sessionId, text);
     return liveRequest<{ userTurn: SpeakingTurn; assistantTurn: SpeakingTurn }>(
       'submitConversationTextTurn',
-      { data: { sessionId, text } },
+      {
+        params: { sessionId },
+        data: { sessionId, text },
+      },
     );
   },
 
   async completeConversation(sessionId: string): Promise<FeedbackReport> {
     if (USE_MOCK_API) return mockAdapter.completeConversation(sessionId);
     return liveRequest<FeedbackReport>('completeConversation', {
-      data: { sessionId },
+      params: { sessionId },
+      data: {},
     });
   },
 
@@ -181,8 +249,9 @@ export const communiqApi = {
     if (USE_MOCK_API) {
       return mockAdapter.submitInterviewAudioAnswer(sessionId, questionId, audio);
     }
-    const formData = buildAudioFormData(audio, { sessionId, questionId });
+    const formData = buildAudioFormData(audio);
     return liveRequest<InterviewAnswerRecord>('submitInterviewAudioAnswer', {
+      params: { sessionId, questionId },
       data: formData,
       headers: { 'Content-Type': 'multipart/form-data' },
     });
@@ -191,7 +260,8 @@ export const communiqApi = {
   async completeInterview(sessionId: string): Promise<FeedbackReport> {
     if (USE_MOCK_API) return mockAdapter.completeInterview(sessionId);
     return liveRequest<FeedbackReport>('completeInterview', {
-      data: { sessionId },
+      params: { sessionId },
+      data: {},
     });
   },
 

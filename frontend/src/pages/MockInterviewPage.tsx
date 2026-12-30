@@ -317,16 +317,22 @@ export function MockInterviewPage() {
               </div>
 
               <div className="mt-6">
-                <AudioRecorder
-                  key={currentQuestion.id}
-                  onSubmit={handleSubmitAnswer}
-                  isSubmitting={isSubmitting}
-                  submitLabel={currentAnswer ? 'Replace Answer' : 'Submit Answer'}
-                  deviceId={user?.preferences.preferredAudioDeviceId}
-                  maxDurationSeconds={currentQuestion.recommendedSeconds + 60}
-                  uploadPrefix={`interview-${currentQuestion.id}`}
-                  helperText="Press Start when you're ready to speak"
-                />
+                {currentAnswer ? (
+                  <Alert variant="success" title="Response recorded">
+                    This question has already been submitted and locked for scoring. Move to the next question or finish your interview to view feedback.
+                  </Alert>
+                ) : (
+                  <AudioRecorder
+                    key={currentQuestion.id}
+                    onSubmit={handleSubmitAnswer}
+                    isSubmitting={isSubmitting}
+                    submitLabel="Submit Answer"
+                    deviceId={user?.preferences.preferredAudioDeviceId}
+                    maxDurationSeconds={currentQuestion.recommendedSeconds + 60}
+                    uploadPrefix={`interview-${currentQuestion.id}`}
+                    helperText="Press Start when you're ready to speak"
+                  />
+                )}
               </div>
 
               {/* Submitted Answer Preview */}

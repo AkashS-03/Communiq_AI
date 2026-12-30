@@ -69,6 +69,7 @@ export function normalizeApiError(error: unknown): ApiError {
 
   if (axios.isAxiosError(error)) {
     const axiosErr = error as AxiosError<{
+      detail?: string | Array<{ loc?: Array<string | number>; msg?: string }>;
       message?: string;
       error?: string;
       code?: string;
@@ -76,8 +77,34 @@ export function normalizeApiError(error: unknown): ApiError {
     }>;
 
     const status = axiosErr.response?.status;
-    const serverMessage =
-      axiosErr.response?.data?.message || axiosErr.response?.data?.error;
+    const responseData = axiosErr.response?.data;
+
+    let serverMessage: string | undefined;
+    let fieldDetails: Record<string, string> | undefined = responseData?.details;
+
+    if (typeof responseData?.detail === 'string') {
+      serverMessage = responseData.detail;
+    } else if (Array.isArray(responseData?.detail) && responseData.detail.length > 0) {
+      const messages: string[] = [];
+      const parsedDetails: Record<string, string> = {};
+      for (const item of responseData.detail) {
+        if (item?.msg) {
+          const field = Array.isArray(item.loc)
+            ? String(item.loc[item.loc.length - 1] ?? 'field')
+            : 'field';
+          messages.push(`${field}: ${item.msg}`);
+          parsedDetails[field] = item.msg;
+        }
+      }
+      if (messages.length > 0) {
+        serverMessage = messages.join('; ');
+        fieldDetails = parsedDetails;
+      }
+    }
+
+    if (!serverMessage) {
+      serverMessage = responseData?.message || responseData?.error;
+    }
 
     if (axiosErr.code === 'ECONNABORTED') {
       return new ApiError({
@@ -98,8 +125,8 @@ export function normalizeApiError(error: unknown): ApiError {
     return new ApiError({
       message: serverMessage || `Request failed with status ${status}.`,
       status,
-      code: axiosErr.response?.data?.code,
-      details: axiosErr.response?.data?.details,
+      code: responseData?.code,
+      details: fieldDetails,
     });
   }
 

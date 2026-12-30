@@ -149,8 +149,10 @@ export function AnalyticsPage() {
                 <Gauge className="h-4 w-4 text-amber-500" />
               </div>
               <p className="mt-2.5 text-3xl font-extrabold text-slate-900 tabular-nums">
-                {data.averageWpm}
-                <span className="ml-1 text-sm font-medium text-slate-400">WPM</span>
+                {data.averageWpm !== null ? data.averageWpm : '—'}
+                {data.averageWpm !== null && (
+                  <span className="ml-1 text-sm font-medium text-slate-400">WPM</span>
+                )}
               </p>
               <p className="mt-1 text-xs text-slate-500">Target range: 120–150 WPM</p>
             </Card>
@@ -161,7 +163,7 @@ export function AnalyticsPage() {
                 <Volume2 className="h-4 w-4 text-rose-500" />
               </div>
               <p className="mt-2.5 text-3xl font-extrabold text-slate-900 tabular-nums">
-                {data.fillerWordRate}%
+                {data.fillerWordRate !== null ? `${data.fillerWordRate}%` : '—'}
               </p>
               <p className="mt-1 text-xs text-slate-500">Lower is clearer & more confident</p>
             </Card>
@@ -173,10 +175,12 @@ export function AnalyticsPage() {
               title="Skill Progression Over Time"
               subtitle="Track how grammar, vocabulary, and speaking fluency evolve together"
               action={
-                <Badge variant="success">
-                  <TrendingUp className="h-3 w-3" />
-                  {formatSignedDelta(data.deltas.overall, '%')} overall
-                </Badge>
+                data.deltas.overall !== null ? (
+                  <Badge variant="success">
+                    <TrendingUp className="h-3 w-3" />
+                    {formatSignedDelta(data.deltas.overall, '%')} overall
+                  </Badge>
+                ) : undefined
               }
             />
             <div className="mt-4">
@@ -196,8 +200,6 @@ export function AnalyticsPage() {
                   grammar={data.grammarScore}
                   vocabulary={data.vocabularyScore}
                   fluency={data.fluencyScore}
-                  clarity={Math.min(100, data.averageScore + 1)}
-                  structure={Math.max(50, data.averageScore - 1)}
                   height={270}
                 />
               </div>
@@ -248,12 +250,16 @@ export function AnalyticsPage() {
                         {row.totalMinutes} min
                       </td>
                       <td className="px-4 py-4 font-bold text-slate-900 tabular-nums">
-                        {row.averageScore}/100
+                        {row.averageScore !== null ? `${row.averageScore}/100` : '—'}
                       </td>
                       <td className="px-6 py-4 text-right">
-                        <Badge variant="success">
-                          {formatSignedDelta(row.trendDelta, ' pts')}
-                        </Badge>
+                        {row.trendDelta !== null ? (
+                          <Badge variant="success">
+                            {formatSignedDelta(row.trendDelta, ' pts')}
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}

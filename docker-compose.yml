@@ -21,31 +21,51 @@ services:
   backend:
     build:
       context: .
-      dockerfile: Dockerfile.backend
+      dockerfile: Dockerfile
+      args:
+        INSTALL_WHISPER: ${INSTALL_WHISPER:-false}
     restart: unless-stopped
-    environment:
-      ENVIRONMENT: ${ENVIRONMENT:-development}
-      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-      TOKEN_MINUTES: ${TOKEN_MINUTES:-30}
-      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173","http://localhost:3000"]}'
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-communiqai}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@db:5432/${POSTGRES_DB:-communiqai}
-      AI_SERVICE_URL: ${AI_SERVICE_URL:-}
-      AI_TIMEOUT: ${AI_TIMEOUT:-60}
-      MAX_AUDIO_BYTES: ${MAX_AUDIO_BYTES:-10485760}
-    ports:
-      - "${BACKEND_PORT:-8000}:8000"
     depends_on:
       db:
         condition: service_healthy
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-development}
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET (min 32 chars) before starting Compose}
+      TOKEN_MINUTES: ${TOKEN_MINUTES:-30}
+      CORS_ORIGINS: '${CORS_ORIGINS:-["http://localhost:5173","http://localhost:3000"]}'
+      MAX_AUDIO_BYTES: ${MAX_AUDIO_BYTES:-10485760}
+      # Credentials passed separately; backend_entrypoint.py percent-encodes DATABASE_URL safely
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-communiqai}
+      POSTGRES_USER: ${POSTGRES_USER:-communiqai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD before starting Compose}
+      # In-process AI engine configuration (never silently falls back to mock)
+      AI_MODE: ${AI_MODE:-local}
+      AI_SERVICE_URL: ${AI_SERVICE_URL:-}
+      AI_TIMEOUT: ${AI_TIMEOUT:-60}
+      STT_PROVIDER: ${STT_PROVIDER:-faster_whisper}
+      WHISPER_MODEL_SIZE: ${WHISPER_MODEL_SIZE:-base}
+      WHISPER_DEVICE: ${WHISPER_DEVICE:-cpu}
+      WHISPER_COMPUTE_TYPE: ${WHISPER_COMPUTE_TYPE:-int8}
+      STT_LANGUAGE: ${STT_LANGUAGE:-en}
+      GRAMMAR_BACKEND: ${GRAMMAR_BACKEND:-auto}
+      LLM_PROVIDER: ${LLM_PROVIDER:-fallback}
+      LLM_MODEL: ${LLM_MODEL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - whisper_cache:/home/appuser/.cache
     healthcheck:
-      test:
-        - CMD
-        - python
-        - -c
-        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/openapi.json', timeout=3)"
+      test: ["CMD-SHELL", "python -c \"import sys, urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4).status == 200 else 1)\""]
       interval: 10s
       timeout: 5s
-      retries: 5
+      retries: 10
       start_period: 15s
 
   frontend:
@@ -53,17 +73,17 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8000/api}
-        VITE_USE_MOCK_API: ${VITE_USE_MOCK_API:-true}
-        VITE_API_TIMEOUT_MS: ${VITE_API_TIMEOUT_MS:-30000}
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_USE_MOCK_API: ${VITE_USE_MOCK_API:-false}
+        VITE_API_TIMEOUT_MS: ${VITE_API_TIMEOUT_MS:-60000}
     restart: unless-stopped
-    ports:
-      - "${FRONTEND_PORT:-5173}:80"
     depends_on:
       backend:
         condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
     healthcheck:
-      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://127.0.0.1/"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -71,3 +91,4 @@ services:
 
 volumes:
   postgres_data:
+  whisper_cache:

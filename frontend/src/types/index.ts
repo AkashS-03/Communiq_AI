@@ -63,12 +63,12 @@ export interface ChangePasswordPayload {
 }
 
 export interface SkillScores {
-  overall: number;
-  grammar: number;
-  vocabulary: number;
-  fluency: number;
-  clarity?: number;
-  structure?: number;
+  overall: number | null;
+  grammar: number | null;
+  vocabulary: number | null;
+  fluency: number | null;
+  clarity?: number | null;
+  structure?: number | null;
 }
 
 export interface PracticeSessionSummary {
@@ -178,10 +178,10 @@ export interface FeedbackReport {
 export interface ProgressPoint {
   date: string;
   label: string;
-  overall: number;
-  grammar: number;
-  vocabulary: number;
-  fluency: number;
+  overall: number | null;
+  grammar: number | null;
+  vocabulary: number | null;
+  fluency: number | null;
   sessions: number;
   minutes: number;
 }
@@ -191,11 +191,11 @@ export interface DashboardSummary {
   weeklySessionsCompleted: number;
   weeklyGoalSessions: number;
   streakDays: number;
-  averageScore: number;
-  grammarScore: number;
-  vocabularyScore: number;
-  fluencyScore: number;
-  scoreDeltaPercent: number;
+  averageScore: number | null;
+  grammarScore: number | null;
+  vocabularyScore: number | null;
+  fluencyScore: number | null;
+  scoreDeltaPercent: number | null;
   recentSessions: PracticeSessionSummary[];
   progressSeries: ProgressPoint[];
 }
@@ -205,26 +205,26 @@ export type AnalyticsRange = '7d' | '30d' | '90d' | 'all';
 export interface CategoryBreakdown {
   category: string;
   sessions: number;
-  averageScore: number;
+  averageScore: number | null;
   totalMinutes: number;
-  trendDelta: number;
+  trendDelta: number | null;
 }
 
 export interface AnalyticsSummary {
   range: AnalyticsRange;
   totalSessions: number;
   totalMinutes: number;
-  averageWpm: number;
-  fillerWordRate: number;
-  averageScore: number;
-  grammarScore: number;
-  vocabularyScore: number;
-  fluencyScore: number;
+  averageWpm: number | null;
+  fillerWordRate: number | null;
+  averageScore: number | null;
+  grammarScore: number | null;
+  vocabularyScore: number | null;
+  fluencyScore: number | null;
   deltas: {
-    overall: number;
-    grammar: number;
-    vocabulary: number;
-    fluency: number;
+    overall: number | null;
+    grammar: number | null;
+    vocabulary: number | null;
+    fluency: number | null;
     sessions: number;
   };
   trendSeries: ProgressPoint[];

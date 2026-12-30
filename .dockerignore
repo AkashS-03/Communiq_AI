@@ -1,19 +1,27 @@
 .git
+.gitignore
 .env
-.venv
-venv
+.env.*
+!.env.example
 __pycache__
 *.py[cod]
+*.pyo
+*.pyd
 .pytest_cache
-.ruff_cache
 .mypy_cache
+.ruff_cache
+.venv
+venv
+env
 dist
 build
-ai_engine
 database
 docs
 frontend/node_modules
 frontend/dist
-migrations
-frontend
-tests
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
+*.log
+# NOTE: ai_engine, migrations, and tests are intentionally NOT ignored
+# because Dockerfile copies them into the integrated backend image.

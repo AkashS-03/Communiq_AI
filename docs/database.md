@@ -1,23 +1,32 @@
-# Database structure
+# Database Structure & Migration Guide
 
-PostgreSQL stores account and practice-session data for the current FastAPI backend. The schema also includes the planned transcript, scoring, exercise, and progress entities. Names use lowercase `snake_case`; application IDs are UUID strings stored as `VARCHAR(36)` to match the current SQLAlchemy models.
+PostgreSQL 16 is the production database for CommuniqAI. Names use lowercase `snake_case`, and primary keys use `VARCHAR(36)` UUID strings matching SQLAlchemy (`app/models.py`).
 
-## Tables and relationships
+## Tables & Relationships
 
-| Table | Purpose | Important relationships |
-| --- | --- | --- |
-| `users` | Account identity, unique case-insensitive email, and password hash | One user has many practice sessions and progress records |
-| `practice_sessions` | Practice/interview session lifecycle | Belongs to one user; has transcript turns and at most one feedback report |
-| `feedback` | Serialized analysis report for a session | One-to-one with a practice session, matching the backend model |
-| `revoked_tokens` | JWT IDs invalidated at logout | Keyed by token `jti`; expires independently of the user row |
-| `transcriptions` | Ordered user/assistant turns, with optional audio URI | Belongs to one practice session; can have one score |
-| `communication_scores` | Overall and dimension scores for a transcript turn | One-to-one with a transcript |
-| `exercises` | Reusable exercise catalog | Has many user progress records |
-| `user_progress` | A user's status, attempts, and best score for an exercise | Joins one user to one exercise; unique per pair |
+### Active ORM & Alembic Baseline Tables (`app/models.py`, `migrations/versions/0001_initial_schema.py`)
 
-`feedback` stores a complete JSON analysis report and is one-per-session because that is the current backend contract. The other entities remain available for the planned turn-level transcript and exercise features; the current API does not yet write those tables.
+| Table | Purpose | Key Constraints & Indexes |
+| :--- | :--- | :--- |
+| `users` | Account identity and Argon2 password hash | `id` PK (`VARCHAR(36)`), `email` unique + `uq_users_email_lower` on `lower(email)`, non-empty checks |
+| `practice_sessions` | Practice/interview sessions and processing lifecycle | `id` PK, `user_id` FK → `users.id` (`ON DELETE CASCADE`), `status IN ('created','processing','completed','failed')`, `ix_practice_sessions_user_id`, `ix_practice_sessions_user_created` *(bootstrap SQL also includes compatible `session_type TEXT DEFAULT 'practice'`)* |
+| `feedback` | Serialized AI/mock analysis JSON payload for a session | `session_id` PK & FK → `practice_sessions.id` (`ON DELETE CASCADE`), `data JSON NOT NULL` |
+| `revoked_tokens` | Logged-out / revoked JWT IDs (`jti`) until expiry | `jti` PK, `ix_revoked_tokens_expires_at` |
+| `exercises` | Reusable speaking/interview exercise catalog (seeded by `002_seed.sql`) | `id` PK (`DEFAULT gen_random_uuid()::text` on PostgreSQL), `slug` unique, `difficulty IN ('beginner','intermediate','advanced')`, partial index `ix_exercises_active_category` |
 
-## ER diagram
+### Planned Schema-Only Tables (Preserved in `database/init/001_schema.sql`, Not Yet Written by API)
+
+| Table | Purpose | Key Relationships |
+| :--- | :--- | :--- |
+| `transcriptions` | Ordered per-turn `user`/`assistant` transcripts with optional audio URI | FK → `practice_sessions(id)` (`ON DELETE CASCADE`), unique `(session_id, sequence_no)` |
+| `communication_scores` | Numeric turn-level scores (`0..100`) for SQL analytics | 1:1 FK → `transcriptions(id)` (`ON DELETE CASCADE`) |
+| `user_progress` | Per-user exercise status, attempts, and best score | Unique `(user_id, exercise_id)`, cascading FKs |
+
+Because `transcriptions`, `communication_scores`, and `user_progress` are not referenced by the active ORM tables and `practice_sessions.session_type` defaults to `'practice'`, the backend runs cleanly against both the 5-table Alembic schema and the 8-table Docker bootstrap schema.
+
+*(The earlier normalized draft schema with `app_users`/`conversation_sessions` is also preserved verbatim at [`database/deferred/001_normalized_schema_draft.sql`](../database/deferred/001_normalized_schema_draft.sql).)*
+
+## ER Diagram
 
 ```mermaid
 erDiagram
@@ -88,29 +97,59 @@ erDiagram
     }
 ```
 
-## Constraints and indexes
+## Constraints & Indexes
 
-- `users.email` has both the exact unique constraint expected by SQLAlchemy and a case-insensitive unique index. The backend normalizes email to lowercase.
-- Session types are `practice` or `interview`; session states are `created`, `processing`, `failed`, or `completed`, matching backend transitions.
-- Transcript sequence numbers are positive and unique within a session; speaker values are constrained to `user` or `assistant`.
-- Communication scores and progress best scores are in the inclusive `0..100` range. Progress is unique for each `(user_id, exercise_id)` pair.
-- User/session/transcript foreign keys cascade on deletion. Feedback is at most one report per session.
-- Indexes support user session history, ordered transcript retrieval, exercise browsing, and progress lookup.
+- `users.email` has both the exact unique constraint expected by SQLAlchemy and a case-insensitive unique index `uq_users_email_lower`. Backend normalizes emails to lowercase.
+- `practice_sessions.status` is constrained to `created`, `processing`, `completed`, or `failed`; `session_type` (when present in bootstrap SQL) defaults to `'practice'` and allows `practice` or `interview`.
+- Non-empty string checks use `length(trim(col)) > 0` for compatibility across PostgreSQL and SQLite DDL tests.
+- All user/session/transcript foreign keys cascade on deletion.
+- Indexes support user session history, expired token cleanup, exercise browsing, ordered transcript retrieval, and progress lookup.
 
-## Initialization and local connection
+## Initialization & Alembic Workflows
 
-`database/init/001_schema.sql` creates the schema and `002_seed.sql` inserts sample exercises. The official PostgreSQL image runs these scripts only when it initializes an empty data directory. They are bootstrap scripts, not a migration system; use versioned migrations for future changes.
+> **Important safeguard:** `alembic stamp` **only records a revision ID in `alembic_version` — it does NOT create, alter, or verify any tables.** Never run `alembic stamp` blindly.
 
-For local Docker use, copy `.env.example` to `.env`, set `JWT_SECRET` to a random value of at least 32 characters and set `POSTGRES_PASSWORD`. Neither value should be committed. Then run:
+### Scenario A: Fresh PostgreSQL Database via Docker Compose
+
+`database/init/001_schema.sql` and `002_seed.sql` execute **only** when initializing an empty `postgres_data` volume. On startup, `docker/backend_entrypoint.py`:
+- Encodes `DATABASE_URL` safely via `sqlalchemy.engine.URL.create()` (safe with special characters in credentials).
+- Checks existing tables without blindly stamping or overwriting data.
 
 ```powershell
+Copy-Item .env.example .env
+# Set POSTGRES_PASSWORD and JWT_SECRET (>= 32 chars) in .env
 docker compose config
 docker compose up --build -d
 docker compose ps
 ```
 
-The database is published on `localhost:5432` by default. From the host, use `postgresql+psycopg://communiqai:<password>@localhost:5432/communiqai`; from another Compose service, use host `db` and port `5432`. The named `postgres_data` volume preserves data across container restarts. Initialization scripts are not replayed for an existing volume.
+Verify tables and seed rows:
 
-## Backend integration
+```powershell
+docker compose exec db psql -U communiqai -d communiqai -c "\dt"
+docker compose exec db psql -U communiqai -d communiqai -c "SELECT slug, difficulty FROM exercises;"
+```
 
-The SQLAlchemy tables `users`, `practice_sessions`, `feedback`, and `revoked_tokens` match the current backend models. Remaining analysis and exercise tables are schema-only until backend persistence for those features is implemented. The frontend currently defaults to its mock adapter because the frontend API contract is not yet populated with backend endpoint paths.
+Only after confirming the 5 baseline tables match `0001_initial_schema`, optionally baseline Alembic tracking:
+
+```powershell
+docker compose exec backend alembic stamp 0001_initial_schema
+```
+
+### Scenario B: Completely Empty Database (Without Init Scripts)
+
+```bash
+export DATABASE_URL="postgresql+psycopg://communiqai:<password>@localhost:5432/communiqai"
+alembic upgrade head
+psql "$DATABASE_URL" -f database/init/002_seed.sql   # optional idempotent seed
+```
+
+### Scenario C: Existing PostgreSQL Volume
+
+`database/init/*.sql` files are **never** replayed on existing volumes. Back up first (`pg_dump`), inspect existing tables (`\dt`, `\d <table>`), and apply targeted incremental Alembic migrations instead of dropping volumes blindly.
+
+### Offline SQL Preview
+
+```bash
+alembic upgrade head --sql
+```

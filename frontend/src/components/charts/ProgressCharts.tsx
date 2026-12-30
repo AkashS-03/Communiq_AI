@@ -143,24 +143,35 @@ export function SkillRadarChart({
   grammar,
   vocabulary,
   fluency,
-  clarity = 85,
-  structure = 84,
+  clarity,
+  structure,
   height = 260,
 }: {
-  grammar: number;
-  vocabulary: number;
-  fluency: number;
-  clarity?: number;
-  structure?: number;
+  grammar: number | null;
+  vocabulary: number | null;
+  fluency: number | null;
+  clarity?: number | null;
+  structure?: number | null;
   height?: number;
 }) {
   const data = [
     { skill: 'Grammar', score: grammar },
     { skill: 'Vocabulary', score: vocabulary },
     { skill: 'Fluency', score: fluency },
-    { skill: 'Clarity', score: clarity },
-    { skill: 'Structure', score: structure },
-  ];
+    ...(clarity !== undefined && clarity !== null ? [{ skill: 'Clarity', score: clarity }] : []),
+    ...(structure !== undefined && structure !== null ? [{ skill: 'Structure', score: structure }] : []),
+  ].filter((item): item is { skill: string; score: number } => item.score !== null);
+
+  if (data.length === 0) {
+    return (
+      <div
+        style={{ width: '100%', height }}
+        className="flex items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center text-xs text-slate-500"
+      >
+        Complete a session to display your skill balance.
+      </div>
+    );
+  }
 
   return (
     <div style={{ width: '100%', height }}>

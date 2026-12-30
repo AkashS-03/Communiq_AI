@@ -1,203 +1,194 @@
 # CommuniqAI
 
-AI-powered English communication and interview practice platform.
+AI-powered English communication coach and placement interview practice platform built for college students.
 
-CommuniqAI helps college students improve their English-speaking skills, practise placement interviews and build communication confidence using AI.
+## Project Modules & Stack
 
-## Project Modules
+- **Frontend:** React 18, TypeScript, Tailwind CSS v4, Vite 6 (served via Nginx in Docker)
+- **Backend:** Python 3.12, FastAPI, SQLAlchemy, Alembic
+- **AI/ML Engine:** In-process Python `ai_engine/` (speech-to-text, grammar, vocabulary, fluency, conversation, personalized feedback)
+- **Database:** PostgreSQL 16 (with `MemoryRepo` fallback for local dev when `DATABASE_URL` is unset)
+- **Containerization:** Docker & Docker Compose
 
-- Frontend – React, TypeScript and Tailwind CSS
-- Backend – Python and FastAPI
-- AI/ML Engine – Speech recognition, NLP and LLM-based analysis
-- Database – PostgreSQL
-- Containerization – Docker and Docker Compose
+## Architecture (Docker)
 
-## Backend
+- Browser opens the **frontend** container at `http://localhost:5173`.
+- Frontend builds with `VITE_API_BASE_URL=/api`; **Nginx** proxies `/api/*` to `http://backend:8000/api/*` over the internal Docker network (`client_max_body_size 25m`, `proxy_read_timeout 120s`).
+- **FastAPI** integrates `ai_engine/` in-process using `Dockerfile` (controlled by `AI_MODE`) and connects to **PostgreSQL 16** (`db:5432`) with safe credential encoding via SQLAlchemy `URL.create()`.
+- Persistent volumes: `postgres_data` (database files) and `whisper_cache` (optional Whisper weights).
 
-### Setup (Python 3.11+)
+*(Note: `Dockerfile.backend` from the earlier DevOps branch is preserved for reference; `docker-compose.yml` uses the integrated root `Dockerfile` which includes `ai_engine/`, `migrations/`, `tests/`, and `ffmpeg`.)*
 
-Create and activate a virtual environment:
+---
 
-**Windows PowerShell:**
+## Docker Development (Windows PowerShell)
+
+### 1. Create `.env` (never commit `.env`)
+
+```powershell
+Copy-Item .env.example .env
+# Generate a strong JWT_SECRET (minimum 32 characters):
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+Open `.env` and set **required** values:
+- `POSTGRES_PASSWORD` (special characters are safely encoded by `backend_entrypoint.py`)
+- `JWT_SECRET` (paste the generated secret)
+
+### 2. Validate, build, and start all services
+
+```powershell
+docker compose config
+docker compose up --build -d
+docker compose ps
+```
+
+- Frontend UI: http://localhost:5173
+- Backend Health: http://localhost:8000/health
+- Backend API Docs: http://localhost:8000/docs
+- OpenAPI Schema: http://localhost:8000/openapi.json
+- PostgreSQL from host: `localhost:5432` (Compose services use `db:5432`)
+
+### 3. Logs & shutdown (preserves database volume)
+
+```powershell
+docker compose logs -f
+docker compose logs -f backend
+docker compose down
+```
+
+> **Never** run `docker compose down -v` unless you intentionally want to wipe your local database volume and lose stored data.
+
+---
+
+## Local Development Without Docker (Windows PowerShell)
+
+### Backend
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-Install dependencies:
-
-```powershell
 pip install -r requirements.txt
-```
-
-Configure environment variables:
-
-```powershell
 Copy-Item .env.example .env
-```
-
-Set the required values in `.env`, including `JWT_SECRET` and `DATABASE_URL` where applicable.
-
-Start the backend:
-
-```powershell
+# Set JWT_SECRET; leave DATABASE_URL unset for in-memory MemoryRepo,
+# or point DATABASE_URL at your PostgreSQL instance.
 uvicorn app.main:app --reload
 ```
 
-Run tests:
+### Frontend
 
 ```powershell
-pytest
-```
-
-API documentation:
-
-http://localhost:8000/docs
-
-OpenAPI schema:
-
-http://localhost:8000/openapi.json
-
-## Docker development
-
-Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD` and a random `JWT_SECRET` of at least 32 characters. Keep `.env` local; do not commit credentials.
-
-```powershell
+cd frontend
 Copy-Item .env.example .env
-# Edit .env and set POSTGRES_PASSWORD and JWT_SECRET.
-docker compose config
-docker compose up --build -d
-docker compose ps
-docker compose logs
+# For live backend: VITE_API_BASE_URL=http://localhost:8000/api, VITE_USE_MOCK_API=false
+# For independent UI fixtures: keep VITE_USE_MOCK_API=true
+npm.cmd ci
+npm.cmd run dev
 ```
 
-- Frontend: http://localhost:5173
-- Backend API docs: http://localhost:8000/docs
-- PostgreSQL from the host: `localhost:5432` (other Compose services use `db:5432`)
-- PostgreSQL data persists in the `postgres_data` volume.
+*(Use `npm.cmd` on Windows if PowerShell execution policy blocks `npm.ps1`.)*
 
-The frontend defaults to mock mode because its live API contract is not yet configured. The backend exposes the implemented API independently and uses mock AI analysis unless `AI_SERVICE_URL` is provided. PostgreSQL bootstrap scripts only run on a new data volume.
+---
 
-See [Database Documentation](docs/database.md) for the ER diagram, schema decisions, constraints, indexes, and backend mapping.
+## AI Modes: Real vs Mock
 
-## AI/ML Engine
+| `AI_MODE` | Behavior |
+| :--- | :--- |
+| **`local`** *(Compose default)* | Runs `ai_engine.CommunicationAnalysisPipeline` in-process inside `backend`. **Never silently falls back to mock results.** |
+| **`http`** | Calls external AI service at `AI_SERVICE_URL`. |
+| **`mock`** | Explicit development/testing adapter (`is_mock: true`). Forbidden when `ENVIRONMENT=production`. |
+| **`auto`** | Uses `http` if `AI_SERVICE_URL` is set, otherwise `local`. |
 
-The AI/ML engine is implemented inside `ai_engine/`.
+### `INSTALL_WHISPER=false` (Default)
 
-### Implemented capabilities
+The initial Docker build keeps `INSTALL_WHISPER=false` for fast builds:
+- Text-based analysis (grammar, vocabulary, text fluency, conversation text turns, feedback) works immediately in `AI_MODE=local`.
+- **Real audio transcription requires either:**
+  1. Rebuilding with `INSTALL_WHISPER=true`:
+     ```powershell
+     docker compose build --build-arg INSTALL_WHISPER=true backend
+     docker compose up -d backend
+     ```
+  2. **Or** setting `STT_PROVIDER=openai` (`OPENAI_API_KEY`) or `STT_PROVIDER=deepgram` (`DEEPGRAM_API_KEY`) in `.env`.
+- Without either option, audio uploads honestly return **`503 Service Unavailable`**.
 
-1. Speech-to-Text
-2. Grammar Analysis
-3. Vocabulary Analysis
-4. Filler Word Detection
-5. Speaking Fluency Analysis
-6. AI Conversation Practice
-7. Personalized Feedback
-
-### Main integration interface
-
-The AI engine provides the `CommunicationAnalysisPipeline` class.
-
-Example:
+### AI/ML Direct Python Interface
 
 ```python
 from ai_engine import CommunicationAnalysisPipeline
 
 pipeline = CommunicationAnalysisPipeline()
-
-result = pipeline.analyze_text(
-    "I am interested in this position."
-)
-
+result = pipeline.analyze_text("I am interested in this position.")
 print(result.to_dict())
 ```
 
-For audio analysis, the pipeline also provides:
+See [ai_engine/README.md](ai_engine/README.md) and [ai_engine/docs/INTEGRATION_CONTRACT.md](ai_engine/docs/INTEGRATION_CONTRACT.md) for full details.
 
-- `analyze_audio_bytes()`
-- `analyze_audio_file()`
+---
 
-Refer to `ai_engine/README.md` and `ai_engine/docs/INTEGRATION_CONTRACT.md` for implementation details and the expected response schema.
+## API Endpoints
 
-**Integration note:** The backend must connect its audio-analysis API to the AI pipeline. The final HTTP endpoint and response schema should be agreed upon by the backend and AI/ML developers before integration.
-
-## Frontend Contract
-
-The backend API contract should be followed by the frontend developer.
-
-Protected routes require:
-
-```http
-Authorization: Bearer <access_token>
-```
-
-The following routes are documented by the backend:
+Protected routes require `Authorization: Bearer <access_token>`.
 
 | Method | Endpoint | Purpose |
-|---|---|---|
+| :--- | :--- | :--- |
+| GET | `/health` | Backend liveness & DB connectivity check |
 | POST | `/api/auth/register` | Register user |
 | POST | `/api/auth/login` | User login |
-| POST | `/api/auth/logout` | User logout |
-| GET | `/api/users/me` | Get current user |
-| POST | `/api/sessions` | Create practice session |
-| GET | `/api/sessions` | List sessions |
-| GET | `/api/sessions/{id}` | Get session details |
-| POST | `/api/sessions/{id}/audio` | Upload audio |
-| GET | `/api/sessions/{id}/feedback` | Get feedback |
-| GET | `/api/analytics/progress` | Get progress analytics |
+| POST | `/api/auth/logout` | Revoke current token |
+| GET / PATCH | `/api/users/me` | Get or update current user name |
+| POST | `/api/users/me/password` | Change password & revoke current token |
+| POST / GET | `/api/sessions` | Create or list practice sessions |
+| GET | `/api/sessions/{session_id}` | Get session details |
+| POST | `/api/sessions/{session_id}/audio` | Upload audio (`file` multipart field) |
+| GET | `/api/sessions/{session_id}/feedback` | Get session feedback |
+| GET | `/api/analytics/progress` | Legacy progress summary |
+| GET | `/api/dashboard/summary` | Dashboard KPIs & trend series |
+| GET | `/api/analytics/summary?range=` | Range-filtered analytics (`7d\|30d\|90d\|all`) |
+| GET | `/api/conversations/topics` | List conversation scenarios |
+| POST | `/api/conversations` | Start AI conversation session |
+| POST | `/api/conversations/{session_id}/turns/text` | Submit conversation text turn |
+| POST | `/api/conversations/{session_id}/turns/audio` | Submit conversation audio turn (`audio` field) |
+| POST | `/api/conversations/{session_id}/complete` | Finalize conversation & generate report |
+| POST | `/api/interviews` | Start mock interview session |
+| POST | `/api/interviews/{session_id}/questions/{question_id}/audio` | Submit interview audio answer (`audio` field) |
+| POST | `/api/interviews/{session_id}/complete` | Finalize interview & generate report |
+| GET | `/api/feedback/sessions` | List completed session summaries |
+| GET | `/api/feedback/reports/{session_id}` | Get full feedback report |
 
-Refer to the backend implementation and API documentation for request and response details.
+See [docs/database.md](docs/database.md) for schema/migration documentation and [docs/integration_gaps.md](docs/integration_gaps.md) for deferred features.
 
-## Docker
+---
 
-Docker Compose currently provides the PostgreSQL database service.
-
-Start the database:
-
-```powershell
-docker compose up -d db
-```
-
-Check running containers:
-
-```powershell
-docker compose ps
-```
-
-Stop the services:
+## Testing
 
 ```powershell
-docker compose down
+# Inside backend container
+docker compose exec backend pytest tests/test_api.py tests/test_database.py tests/test_contract_parity.py
+docker compose exec backend python -m unittest discover -s ai_engine/tests -v
+
+# Local without Docker
+.venv\Scripts\python.exe -m pytest tests/test_api.py tests/test_database.py tests/test_contract_parity.py -v
+.venv\Scripts\python.exe -m unittest discover -s ai_engine/tests -v
 ```
 
-The full frontend and backend container configuration will be added as the application integration progresses.
+---
 
 ## Before Production
 
-The following improvements should be addressed before production deployment:
-
 - Add login rate limiting.
-- Configure request and audio upload size limits.
-- Clean up expired revoked tokens.
-- Recover sessions stuck in processing.
-- Add a background job queue if AI analysis is slow.
-- Configure production database credentials securely.
-- Complete end-to-end frontend, backend and AI/ML integration.
-- Configure Docker deployment for all application services.
+- Add durable object storage for recorded audio playback across reloads.
+- Clean up expired rows from `revoked_tokens`.
+- Add multi-device token invalidation on password change (`token_version` / `password_changed_at`).
+- Recover sessions stuck in `processing` and offload slow STT/LLM jobs to a background queue.
+- Configure production PostgreSQL credentials, TLS termination, and real STT/LLM provider keys.
 
 ## Team Development
-
-The project uses separate Git branches for independent development.
 
 - `main` – integrated project code
 - `frontend` – frontend development
 - `feature/backend` – backend development
 - `feature/ai-engine` – AI/ML development
 - `feature/database-devops` – database and DevOps development
-
-Developers should work on their assigned branches, test their changes and coordinate before integration into `main`.
-
-## Project Repository
 
 GitHub: https://github.com/AkashS-03/Communiq_AI

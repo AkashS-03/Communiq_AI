@@ -1,25 +1,18 @@
 /**
  * =============================================================================
- * CommuniqAI Backend API Contract Registry (PENDING BACKEND DOCUMENTATION)
+ * CommuniqAI Backend API Contract Registry (Aligned with FastAPI backend)
  * =============================================================================
  *
- * IMPORTANT:
- * Per project guidelines, the frontend MUST NOT invent or guess backend API
- * endpoints and MUST NOT hardcode backend URLs.
- *
- * 1. Set `VITE_API_BASE_URL` in your `.env` file (never hardcode it here).
- * 2. Once the Backend Developer publishes the agreed API specification, fill
- *    in the exact endpoint paths below and verify payload/response field names
- *    against the TypeScript types in `src/types/index.ts`.
- * 3. Set `VITE_USE_MOCK_API=false` in `.env` to switch from mock fixture mode
- *    to live backend requests.
+ * Set `VITE_API_BASE_URL` in your `.env` to the backend API base including `/api`
+ * (for example: `http://localhost:8000/api`).
+ * Set `VITE_USE_MOCK_API=false` to use these live endpoints.
  */
 
 export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 export interface EndpointSpec {
   readonly method: HttpMethod;
-  /** Exact relative path from agreed backend API docs, or `null` if pending. */
+  /** Exact relative path under `VITE_API_BASE_URL` (e.g. `http://localhost:8000/api`). */
   readonly path: string | null;
   /** Human-readable description for backend/frontend coordination. */
   readonly description: string;
@@ -29,105 +22,104 @@ export const API_CONTRACT = {
   // Authentication & Session
   authLogin: {
     method: 'POST',
-    path: null,
-    description: 'Authenticate user with LoginPayload -> returns AuthSession.',
+    path: '/auth/login',
+    description: 'Authenticate user with { email, password } -> returns { access_token, token_type }.',
   },
   authRegister: {
     method: 'POST',
-    path: null,
-    description: 'Register a new user with RegisterPayload -> returns AuthSession.',
+    path: '/auth/register',
+    description: 'Register a new user with { email, name, password } -> returns UserOut.',
   },
   authLogout: {
     method: 'POST',
-    path: null,
-    description: 'Invalidate current auth token / session.',
+    path: '/auth/logout',
+    description: 'Invalidate current auth token / session (204 No Content).',
   },
   authCurrentUser: {
     method: 'GET',
-    path: null,
-    description: 'Fetch authenticated UserProfile for the active session token.',
+    path: '/users/me',
+    description: 'Fetch authenticated UserOut for the active bearer token.',
   },
 
   // User Profile & Settings
   updateProfile: {
     method: 'PATCH',
-    path: null,
-    description: 'Update user profile & preferences (UpdateProfilePayload) -> UserProfile.',
+    path: '/users/me',
+    description: 'Update user display name ({ name }) -> UserOut (extended fields deferred).',
   },
   changePassword: {
     method: 'POST',
-    path: null,
-    description: 'Change user password (ChangePasswordPayload) -> { success: boolean }.',
+    path: '/users/me/password',
+    description: 'Change user password ({ currentPassword, newPassword }) -> { success, reauthRequired }.',
   },
 
   // Dashboard & Analytics
   getDashboardSummary: {
     method: 'GET',
-    path: null,
-    description: 'Fetch KPIs, recent practice history, and progress trend -> DashboardSummary.',
+    path: '/dashboard/summary',
+    description: 'Fetch real persisted KPIs, recent history, and progress trend -> DashboardSummary.',
   },
   getAnalyticsSummary: {
     method: 'GET',
-    path: null,
-    description: 'Fetch analytics filtered by query param range (7d|30d|90d|all) -> AnalyticsSummary.',
+    path: '/analytics/summary',
+    description: 'Fetch real persisted analytics filtered by query param range (7d|30d|90d|all).',
   },
 
   // AI Conversation Practice
   listConversationTopics: {
     method: 'GET',
-    path: null,
+    path: '/conversations/topics',
     description: 'List available conversation practice scenarios -> ConversationTopic[].',
   },
   startConversation: {
     method: 'POST',
-    path: null,
-    description: 'Start a conversation session for a topicId & difficulty -> ConversationSession.',
+    path: '/conversations',
+    description: 'Start a conversation session for { topicId, difficulty } -> ConversationSession.',
   },
   submitConversationAudioTurn: {
     method: 'POST',
-    path: null,
+    path: '/conversations/:sessionId/turns/audio',
     description:
-      'Upload multipart/form-data audio recording (with sessionId) -> returns user transcript + backend AI coach SpeakingTurn.',
+      'Upload multipart/form-data audio recording (field: "audio") -> returns { userTurn, assistantTurn }.',
   },
   submitConversationTextTurn: {
     method: 'POST',
-    path: null,
-    description:
-      'Submit a text turn (with sessionId & text) -> returns user turn + backend AI coach SpeakingTurn.',
+    path: '/conversations/:sessionId/turns/text',
+    description: 'Submit a text turn ({ text }) -> returns { userTurn, assistantTurn }.',
   },
   completeConversation: {
     method: 'POST',
-    path: null,
-    description: 'Finalize conversation session and request feedback generation -> FeedbackReport.',
+    path: '/conversations/:sessionId/complete',
+    description: 'Finalize conversation session and generate FeedbackReport.',
   },
 
   // Mock Interview Simulator
   startInterview: {
     method: 'POST',
-    path: null,
-    description: 'Create an interview session from InterviewConfig -> InterviewSession with questions.',
+    path: '/interviews',
+    description: 'Create an interview session from InterviewConfig -> InterviewSession.',
   },
   submitInterviewAudioAnswer: {
     method: 'POST',
-    path: null,
+    path: '/interviews/:sessionId/questions/:questionId/audio',
     description:
-      'Upload multipart/form-data audio answer for (sessionId, questionId) -> returns InterviewAnswerRecord (transcript & optional snapshot from backend AI).',
+      'Upload multipart/form-data audio answer (field: "audio") -> returns InterviewAnswerRecord.',
   },
   completeInterview: {
     method: 'POST',
-    path: null,
-    description: 'Finalize interview session and generate full FeedbackReport.',
+    path: '/interviews/:sessionId/complete',
+    description: 'Finalize interview session and generate FeedbackReport.',
   },
 
   // Communication Feedback
   listPracticeSessions: {
     method: 'GET',
-    path: null,
+    path: '/feedback/sessions',
     description: 'List completed practice sessions -> PracticeSessionSummary[].',
   },
   getFeedbackReport: {
     method: 'GET',
-    path: null,
+    path: '/feedback/reports/:sessionId',
     description: 'Fetch detailed AI feedback report for a given sessionId -> FeedbackReport.',
   },
 } as const satisfies Record<string, EndpointSpec>;
@@ -135,8 +127,7 @@ export const API_CONTRACT = {
 export type ApiContractKey = keyof typeof API_CONTRACT;
 
 /**
- * Helper to verify an endpoint has been configured before issuing a live request.
- * Throws a clear error explaining what needs to be populated from backend docs.
+ * Resolve an endpoint definition and substitute `:param` placeholders safely.
  */
 export function resolveEndpoint(
   key: ApiContractKey,
