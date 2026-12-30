@@ -1,0 +1,13 @@
+# Core runtime dependencies (lightweight, compatible across Python 3.10–3.15)
+requests>=2.31.0
+
+# ---------------------------------------------------------------------------
+# Optional production/Docker ML dependencies (pin Docker to python:3.11-slim
+# or python:3.12-slim and install system packages: ffmpeg libsndfile1)
+# ---------------------------------------------------------------------------
+# Self-hosted Speech-to-Text with word timestamps (recommended default):
+# faster-whisper>=1.1.0
+#
+# Enhanced rule-based grammar checker (requires Java runtime inside Docker):
+# language-tool-python>=2.8.0
+
