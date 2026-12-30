@@ -1,45 +1,37 @@
-CREATE TABLE app_users (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    email TEXT NOT NULL,
-    password_hash TEXT NOT NULL,
-    display_name TEXT NOT NULL,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT app_users_email_nonempty CHECK (btrim(email) <> ''),
-    CONSTRAINT app_users_password_hash_nonempty CHECK (btrim(password_hash) <> ''),
-    CONSTRAINT app_users_display_name_nonempty CHECK (btrim(display_name) <> '')
+CREATE TABLE users (
+    id VARCHAR(36) PRIMARY KEY,
+    email VARCHAR(320) NOT NULL UNIQUE,
+    name VARCHAR(100) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT users_email_nonempty CHECK (btrim(email) <> ''),
+    CONSTRAINT users_name_nonempty CHECK (btrim(name) <> ''),
+    CONSTRAINT users_password_hash_nonempty CHECK (btrim(password_hash) <> '')
 );
 
-CREATE UNIQUE INDEX uq_app_users_email_lower ON app_users (lower(email));
+CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 
-CREATE TABLE conversation_sessions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-    session_type TEXT NOT NULL,
-    title TEXT,
-    status TEXT NOT NULL DEFAULT 'active',
-    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    ended_at TIMESTAMPTZ,
-    CONSTRAINT conversation_sessions_type_check
+CREATE TABLE practice_sessions (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    title VARCHAR(200) NOT NULL,
+    session_type TEXT NOT NULL DEFAULT 'practice',
+    status VARCHAR(20) NOT NULL DEFAULT 'created',
+    created_at TIMESTAMPTZ NOT NULL,
+    CONSTRAINT practice_sessions_type_check
         CHECK (session_type IN ('practice', 'interview')),
-    CONSTRAINT conversation_sessions_status_check
-        CHECK (status IN ('active', 'completed', 'abandoned')),
-    CONSTRAINT conversation_sessions_time_check
-        CHECK (ended_at IS NULL OR ended_at >= started_at),
-    CONSTRAINT conversation_sessions_status_time_check
-        CHECK (
-            (status = 'active' AND ended_at IS NULL)
-            OR (status IN ('completed', 'abandoned') AND ended_at IS NOT NULL)
-        )
+    CONSTRAINT practice_sessions_status_check
+        CHECK (status IN ('created', 'processing', 'failed', 'completed')),
+    CONSTRAINT practice_sessions_title_nonempty CHECK (btrim(title) <> '')
 );
 
-CREATE INDEX ix_conversation_sessions_user_started
-    ON conversation_sessions (user_id, started_at DESC);
+CREATE INDEX ix_practice_sessions_user_created
+    ON practice_sessions (user_id, created_at DESC);
 
 CREATE TABLE transcriptions (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    session_id UUID NOT NULL
-        REFERENCES conversation_sessions(id) ON DELETE CASCADE,
+    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    session_id VARCHAR(36) NOT NULL
+        REFERENCES practice_sessions(id) ON DELETE CASCADE,
     sequence_no INTEGER NOT NULL,
     speaker TEXT NOT NULL,
     text TEXT NOT NULL,
@@ -58,30 +50,19 @@ CREATE INDEX ix_transcriptions_session_created
     ON transcriptions (session_id, created_at);
 
 CREATE TABLE feedback (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    session_id UUID NOT NULL
-        REFERENCES conversation_sessions(id) ON DELETE CASCADE,
-    transcription_id UUID,
-    category TEXT NOT NULL,
-    content TEXT NOT NULL,
-    details JSONB NOT NULL DEFAULT '{}'::jsonb,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CONSTRAINT feedback_transcription_session_fk
-        FOREIGN KEY (transcription_id, session_id)
-        REFERENCES transcriptions(id, session_id) ON DELETE CASCADE,
-    CONSTRAINT feedback_category_nonempty CHECK (btrim(category) <> ''),
-    CONSTRAINT feedback_content_nonempty CHECK (btrim(content) <> '')
+    session_id VARCHAR(36) PRIMARY KEY
+        REFERENCES practice_sessions(id) ON DELETE CASCADE,
+    data JSON NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL
 );
 
-CREATE INDEX ix_feedback_session_created
-    ON feedback (session_id, created_at DESC);
-
-CREATE INDEX ix_feedback_transcription
-    ON feedback (transcription_id)
-    WHERE transcription_id IS NOT NULL;
+CREATE TABLE revoked_tokens (
+    jti VARCHAR(36) PRIMARY KEY,
+    expires_at TIMESTAMPTZ NOT NULL
+);
 
 CREATE TABLE communication_scores (
-    transcription_id UUID PRIMARY KEY
+    transcription_id VARCHAR(36) PRIMARY KEY
         REFERENCES transcriptions(id) ON DELETE CASCADE,
     overall_score NUMERIC(5, 2) NOT NULL,
     grammar_score NUMERIC(5, 2),
@@ -102,7 +83,7 @@ CREATE TABLE communication_scores (
 );
 
 CREATE TABLE exercises (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
     slug TEXT NOT NULL UNIQUE,
     title TEXT NOT NULL,
     description TEXT NOT NULL,
@@ -123,9 +104,9 @@ CREATE INDEX ix_exercises_active_category
     WHERE is_active;
 
 CREATE TABLE user_progress (
-    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id UUID NOT NULL REFERENCES app_users(id) ON DELETE CASCADE,
-    exercise_id UUID NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
+    id VARCHAR(36) PRIMARY KEY DEFAULT gen_random_uuid()::text,
+    user_id VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    exercise_id VARCHAR(36) NOT NULL REFERENCES exercises(id) ON DELETE CASCADE,
     status TEXT NOT NULL DEFAULT 'not_started',
     total_attempts INTEGER NOT NULL DEFAULT 0,
     best_score NUMERIC(5, 2),

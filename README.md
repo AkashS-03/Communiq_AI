@@ -59,46 +59,27 @@ OpenAPI schema:
 
 http://localhost:8000/openapi.json
 
-## PostgreSQL
+## Docker development
 
-Configure `DATABASE_URL` in the backend environment.
-
-Coordinate the database schema with the database developer before generating migrations.
-
-Generate and apply migrations:
+Copy `.env.example` to `.env`, then set `POSTGRES_PASSWORD` and a random `JWT_SECRET` of at least 32 characters. Keep `.env` local; do not commit credentials.
 
 ```powershell
-alembic revision --autogenerate -m "initial"
-alembic upgrade head
-```
-
-Commit generated migration files to the repository.
-
-Without a configured PostgreSQL database, the backend may use its development in-memory storage. Data stored in memory is lost when the application restarts.
-
-## Database Development
-
-The database module provides a PostgreSQL schema, sample exercise data and a database-only Docker Compose service.
-
-Start PostgreSQL from PowerShell:
-
-```powershell
-$env:POSTGRES_PASSWORD = Read-Host "Local PostgreSQL password"
-docker compose up -d db
+Copy-Item .env.example .env
+# Edit .env and set POSTGRES_PASSWORD and JWT_SECRET.
+docker compose config
+docker compose up --build -d
 docker compose ps
+docker compose logs
 ```
 
-PostgreSQL connection details:
+- Frontend: http://localhost:5173
+- Backend API docs: http://localhost:8000/docs
+- PostgreSQL from the host: `localhost:5432` (other Compose services use `db:5432`)
+- PostgreSQL data persists in the `postgres_data` volume.
 
-- Local host: `localhost:5432`
-- Docker Compose service: `db:5432`
-- Persistent volume: `postgres_data`
+The frontend defaults to mock mode because its live API contract is not yet configured. The backend exposes the implemented API independently and uses mock AI analysis unless `AI_SERVICE_URL` is provided. PostgreSQL bootstrap scripts only run on a new data volume.
 
-Bootstrap SQL scripts are applied when the PostgreSQL volume is first initialized. They are not automatically reapplied to an existing volume.
-
-See [Database Documentation](docs/database.md) for the ER diagram, schema decisions, constraints, indexes, seed data and integration status.
-
-Do not commit database credentials or local `.env` files.
+See [Database Documentation](docs/database.md) for the ER diagram, schema decisions, constraints, indexes, and backend mapping.
 
 ## AI/ML Engine
 
