@@ -56,46 +56,38 @@ jobs:
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 
+  
   deploy:
     name: Deploy to Windows Laptop
     needs: build-and-push
     runs-on: [self-hosted, Windows, X64]
 
-    # Deploy only after a trusted push to main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
 
     steps:
       - name: Verify Docker is available
-        shell: powershell
+        shell: cmd
         run: |
           docker info
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker Desktop is not running."
-          }
+          if errorlevel 1 exit /b 1
 
       - name: Pull latest images
-        shell: powershell
+        shell: cmd
         working-directory: 'E:\PlacementsTrainingSem6\DockerProject\Communiq_AI'
         run: |
           docker compose pull
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker image pull failed."
-          }
+          if errorlevel 1 exit /b 1
 
       - name: Deploy updated containers
-        shell: powershell
+        shell: cmd
         working-directory: 'E:\PlacementsTrainingSem6\DockerProject\Communiq_AI'
         run: |
           docker compose up -d
-          if ($LASTEXITCODE -ne 0) {
-            throw "Docker deployment failed."
-          }
+          if errorlevel 1 exit /b 1
 
       - name: Verify deployment
-        shell: powershell
+        shell: cmd
         working-directory: 'E:\PlacementsTrainingSem6\DockerProject\Communiq_AI'
         run: |
           docker compose ps
-          if ($LASTEXITCODE -ne 0) {
-            throw "Unable to verify deployment."
-          }
+          if errorlevel 1 exit /b 1
